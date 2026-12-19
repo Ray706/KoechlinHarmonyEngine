@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Koechlin Engine</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "tone": "https://esm.sh/tone@14.7.77",
+                "tonal": "https://esm.sh/@tonaljs/tonal@4.10.0",
+                "tonal-key": "https://esm.sh/@tonaljs/key@4.10.0",
+                "tonal-chord": "https://esm.sh/@tonaljs/chord@4.10.0",
+                "tonal-note": "https://esm.sh/@tonaljs/note@4.10.0",
+                "@tonejs/midi": "https://esm.sh/@tonejs/midi@2.0.28",
+                "immer": "https://esm.sh/immer@10.1.1?exports=produce,enablePatches,applyPatches,enableMapSet",
+                "vexflow": "https://esm.sh/vexflow@4.2.2",
+                "three": "https://esm.sh/three@0.160.0",
+                "msgpackr": "https://esm.sh/msgpackr@1.10.1"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div class="app-container">
+        <header>
+            <div class="header-content">
+                <h1>KOECHLIN</h1>
+                <span class="subtitle">Harmonie & Contrepoint</span>
+            </div>
+            <div id="viz-container" class="viz-minimized" title="Click to toggle fullscreen visualizer">
+                <canvas id="fft-canvas" width="120" height="50"></canvas>
+                <div id="three-container"></div>
+                <!-- Environment Dashboard (Remediation 12.24) -->
+                <div id="env-dashboard"></div>
+            </div>
+            <div class="toolbar" id="toolbar">
+                <div class="toolbar-row">
+                    <select id="track-select" style="margin-right: 0.5rem; font-size: 0.8rem; padding: 0.2rem; background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--accent-gold-dim);">
+                        <option value="melody" style="color: #c5a059">Melody Track</option>
+                        <option value="harmony" style="color: #5d7c80">Harmony Track</option>
+                        <option value="soprano" style="color: #5d7c80">&nbsp;&nbsp;↳ Soprano Line</option>
+                        <option value="alto" style="color: #5d7c80">&nbsp;&nbsp;↳ Alto Line</option>
+                        <option value="tenor" style="color: #5d7c80">&nbsp;&nbsp;↳ Tenor Line</option>
+                        <option value="harmony_bass" style="color: #5d7c80">&nbsp;&nbsp;↳ Bass Line</option>
+                        <option value="bass" style="color: #8b5cf6">Bass Track</option>
+                        <option value="pad" style="color: #ec4899">Pad Track</option>
+                        <option value="rhythm" style="color: #facc15">Rhythm Guide</option>
+                        <option value="drums" style="color: #4ade80">Drum Track</option>
+                    </select>
+                    <button class="tool-btn active" data-tool="draw" title="Add Notes (Draw)"><div class="nav-icon icon-draw"></div></button>
+                    <button class="tool-btn" id="btn-mic-record" data-tool="mic-in" title="Record from Microphone (Pitch to MIDI)"><div class="nav-icon icon-mic"></div></button>
+                    <button class="tool-btn" data-tool="select" title="Select Notes (Lasso)"><div class="nav-icon icon-select"></div></button>
+                    <button class="tool-btn" data-tool="resize" title="Change Note Length"><div class="nav-icon icon-resize"></div></button>
+                    <button class="tool-btn" data-tool="move" title="Move Notes (Drag notes or ghost boxes)"><div class="nav-icon icon-move"></div></button>
+                    <button class="tool-btn" data-tool="erase" title="Delete Tool (Click notes or boxes)"><div class="nav-icon icon-backspace"></div></button>
+                    <button class="tool-btn" data-tool="pan" title="Pan Canvas"><div class="nav-icon icon-pan"></div></button>
+                    <button class="tool-btn" data-tool="inspect" title="Note Inspector (Click note to edit properties)"><div class="nav-icon icon-inspect"></div></button>
+                    <button class="tool-btn" id="btn-visibility-tool" data-tool="visibility-main" title="Visibility: Single-click to Show All, Long-press for Options"><div class="nav-icon icon-visibility"></div></button>
+                    <button class="tool-btn" id="btn-spatial-routing" data-tool="spatial-route" title="Binaural Routing: Place nodes and link to notes. Long-press for modes."><div class="nav-icon icon-binaural" style="color: #38bdf8;"></div></button>
+                    <button class="tool-btn" data-tool="velocity" title="Edit Automation"><div class="nav-icon icon-automation"></div></button>
+                    <select id="automation-select" style="margin-left: 0.1rem; margin-right: 0.4rem; font-size: 0.7rem; padding: 0.1rem; background: var(--bg-panel); color: var(--accent-gold); border: 1px solid var(--accent-gold-dim);">
+                        <option value="velocity">Velocity</option>
+                        <option value="pitch_bend">Pitch Bend (MPE)</option>
+                        <option value="modulation">Modulation (CC1)</option>
+                        <option value="expression">Expression (CC11)</option>
+                    </select>
+                    <button class="tool-btn" id="btn-midi-record" data-tool="midi-in" title="Play notes from MIDI controller"><div class="nav-icon icon-usb"></div></button>
+                    <select id="midi-input-select" title="Select MIDI Input Device" style="margin-left: 0.1rem; font-size: 0.65rem; padding: 0.1rem; background: var(--bg-panel); color: var(--accent-gold); border: 1px solid var(--accent-gold-dim); max-width: 100px;">
+                        <option value="all">All Devices</option>
+                    </select>
+                </div>
+                <div class="toolbar-row">
+                    <button id="btn-toggle-view" class="tool-btn" title="Switch View" style="border-color: var(--accent-gold); color: var(--accent-gold); padding: 0.2rem 0.4rem; font-size: 0.65rem;"><div class="nav-icon icon-arrangement" style="margin-right:4px;"></div> ARRANGEMENT</button>
+                    <select id="global-scale-select" style="font-size: 0.8rem; padding: 0.2rem; flex: 1.5; margin-right: 0.25rem;" title="Global Scale / Tone Folding">
+                        <option value="12-tone">12-tone (Free-form)</option>
+                        <optgroup label="Standard Keys (Major)">
+                            <option value="C major">C Major</option>
+                            <option value="C# major">C# Major</option>
+                            <option value="D major">D Major</option>
+                            <option value="D# major">D# Major</option>
+                            <option value="E major">E Major</option>
+                            <option value="F major">F Major</option>
+                            <option value="F# major">F# Major</option>
+                            <option value="G major">G Major</option>
+                            <option value="G# major">G# Major</option>
+                            <option value="A major">A Major</option>
+                            <option value="A# major">A# Major</option>
+                            <option value="B major">B Major</option>
+                        </optgroup>
+                        <optgroup label="Natural Minor">
+                            <option value="C minor">C Minor</option>
+                            <option value="C# minor">C# Minor</option>
+                            <option value="D minor">D Minor</option>
+                            <option value="D# minor">D# Minor</option>
+                            <option value="E minor">E Minor</option>
+                            <option value="F minor">F Minor</option>
+                            <option value="F# minor">F# Minor</option>
+                            <option value="G minor">G Minor</option>
+                            <option value="G# minor">G# Minor</option>
+                            <option value="A minor">A Minor</option>
+                            <option value="A# minor">A# Minor</option>
+                            <option value="B minor">B Minor</option>
+                        </optgroup>
+                        <optgroup label="Harmonic Minor">
+                            <option value="C harmonic minor">C Harmonic Minor</option>
+                            <option value="C# harmonic minor">C# Harmonic Minor</option>
+                            <option value="D harmonic minor">D Harmonic Minor</option>
+                            <option value="D# harmonic minor">D# Harmonic Minor</option>
+                            <option value="E harmonic minor">E Harmonic Minor</option>
+                            <option value="F harmonic minor">F Harmonic Minor</option>
+                            <option value="F# harmonic minor">F# Harmonic Minor</option>
+                            <option value="G harmonic minor">G Harmonic Minor</option>
+                            <option value="G# harmonic minor">G# Harmonic Minor</option>
+                            <option value="A harmonic minor">A Harmonic Minor</option>
+                            <option value="A# harmonic minor">A# Harmonic Minor</option>
+                            <option value="B harmonic minor">B Harmonic Minor</option>
+                        </optgroup>
+                        <optgroup label="Melodic Minor">
+                            <option value="C melodic minor">C Melodic Minor</option>
+                            <option value="C# melodic minor">C# Melodic Minor</option>
+                            <option value="D melodic minor">D Melodic Minor</option>
+                            <option value="D# melodic minor">D# Melodic Minor</option>
+                            <option value="E melodic minor">E Melodic Minor</option>
+                            <option value="F melodic minor">F Melodic Minor</option>
+                            <option value="F# melodic minor">F# Melodic Minor</option>
+                            <option value="G melodic minor">G Melodic Minor</option>
+                            <option value="G# melodic minor">G# Melodic Minor</option>
+                            <option value="A melodic minor">A Melodic Minor</option>
+                            <option value="A# melodic minor">A# Melodic Minor</option>
+                            <option value="B melodic minor">B Melodic Minor</option>
+                        </optgroup>
+                        <optgroup label="Major Pentatonic">
+                            <option value="C major pentatonic">C Major Pentatonic</option>
+                            <option value="C# major pentatonic">C# Major Pentatonic</option>
+                            <option value="D major pentatonic">D Major Pentatonic</option>
+                            <option value="D# major pentatonic">D# Major Pentatonic</option>
+                            <option value="E major pentatonic">E Major Pentatonic</option>
+                            <option value="F major pentatonic">F Major Pentatonic</option>
+                            <option value="F# major pentatonic">F# Major Pentatonic</option>
+                            <option value="G major pentatonic">G Major Pentatonic</option>
+                            <option value="G# major pentatonic">G# Major Pentatonic</option>
+                            <option value="A major pentatonic">A Major Pentatonic</option>
+                            <option value="A# major pentatonic">A# Major Pentatonic</option>
+                            <option value="B major pentatonic">B Major Pentatonic</option>
+                        </optgroup>
+                        <optgroup label="Minor Pentatonic">
+                            <option value="C minor pentatonic">C Minor Pentatonic</option>
+                            <option value="C# minor pentatonic">C# Minor Pentatonic</option>
+                            <option value="D minor pentatonic">D Minor Pentatonic</option>
+                            <option value="D# minor pentatonic">D# Minor Pentatonic</option>
+                            <option value="E minor pentatonic">E Minor Pentatonic</option>
+                            <option value="F minor pentatonic">F Minor Pentatonic</option>
+                            <option value="F# minor pentatonic">F# Minor Pentatonic</option>
+                            <option value="G minor pentatonic">G Minor Pentatonic</option>
+                            <option value="G# minor pentatonic">G# Minor Pentatonic</option>
+                            <option value="A minor pentatonic">A Minor Pentatonic</option>
+                            <option value="A# minor pentatonic">A# Minor Pentatonic</option>
+                            <option value="B minor pentatonic">B Minor Pentatonic</option>
+                        </optgroup>
+                        <optgroup label="Blues">
+                            <option value="C blues">C Blues</option>
+                            <option value="C# blues">C# Blues</option>
+                            <option value="D blues">D Blues</option>
+                            <option value="D# blues">D# Blues</option>
+                            <option value="E blues">E Blues</option>
+                            <option value="F blues">F Blues</option>
+                            <option value="F# blues">F# Blues</option>
+                            <option value="G blues">G Blues</option>
+                            <option value="G# blues">G# Blues</option>
+                            <option value="A blues">A Blues</option>
+                            <option value="A# blues">A# Blues</option>
+                            <option value="B blues">B Blues</option>
+                        </optgroup>
+                        <optgroup label="Whole Tone">
+                            <option value="C whole tone">C Whole Tone</option>
+                            <option value="C# whole tone">C# Whole Tone</option>
+                            <option value="D whole tone">D Whole Tone</option>
+                            <option value="D# whole tone">D# Whole Tone</option>
+                            <option value="E whole tone">E Whole Tone</option>
+                            <option value="F whole tone">F Whole Tone</option>
+                            <option value="F# whole tone">F# Whole Tone</option>
+                            <option value="G whole tone">G Whole Tone</option>
+                            <option value="G# whole tone">G# Whole Tone</option>
+                            <option value="A whole tone">A Whole Tone</option>
+                            <option value="A# whole tone">A# Whole Tone</option>
+                            <option value="B whole tone">B Whole Tone</option>
+                        </optgroup>
+                        <optgroup label="Augmented">
+                            <option value="C augmented">C Augmented</option>
+                            <option value="C# augmented">C# Augmented</option>
+                            <option value="D augmented">D Augmented</option>
+                            <option value="D# augmented">D# Augmented</option>
+                            <option value="E augmented">E Augmented</option>
+                            <option value="F augmented">F Augmented</option>
+                            <option value="F# augmented">F# Augmented</option>
+                            <option value="G augmented">G Augmented</option>
+                            <option value="G# augmented">G# Augmented</option>
+                            <option value="A augmented">A Augmented</option>
+                            <option value="A# augmented">A# Augmented</option>
+                            <option value="B augmented">B Augmented</option>
+                        </optgroup>
+                        <optgroup label="Lydian Dominant">
+                            <option value="C lydian dominant">C Lydian Dominant</option>
+                            <option value="C# lydian dominant">C# Lydian Dominant</option>
+                            <option value="D lydian dominant">D Lydian Dominant</option>
+                            <option value="D# lydian dominant">D# Lydian Dominant</option>
+                            <option value="E lydian dominant">E Lydian Dominant</option>
+                            <option value="F lydian dominant">F Lydian Dominant</option>
+                            <option value="F# lydian dominant">F# Lydian Dominant</option>
+                            <option value="G lydian dominant">G Lydian Dominant</option>
+                            <option value="G# lydian dominant">G# Lydian Dominant</option>
+                            <option value="A lydian dominant">A Lydian Dominant</option>
+                            <option value="A# lydian dominant">A# Lydian Dominant</option>
+                            <option value="B lydian dominant">B Lydian Dominant</option>
+                        </optgroup>
+                        <optgroup label="Special / Exotic">
+                            <option value="C diminished">Octatonic / Diminished (C)</option>
+                        </optgroup>
+                        <optgroup label="Custom">
+                            <option value="custom-scale">Edit Custom Scale...</option>
+                        </optgroup>
+                        <optgroup label="Tuning-Based Scales">
+                            <option value="31-tet">31-TET (Diatonic Subset)</option>
+                            <option value="53-tet">53-TET (Pythagorean Subset)</option>
+                            <option value="just-intonation">Just Intonation (C)</option>
+                            <option value="pythagorean">Pythagorean (C)</option>
+                            <option value="pelog">Pelog</option>
+                            <option value="javanese-slendro">Javanese Slendro</option>
+                            <option value="peruvian-pentatonic">Peruvian Pentatonic</option>
+                            <option value="mothra">Mothra (10-tone)</option>
+                            <option value="dorias">Dorias (Greek Genus)</option>
+                            <option value="rast">Maqam Rast</option>
+                            <option value="mohajira">Mohajira</option>
+                            <option value="otonal">Otonal (Harmonic Series)</option>
+                        </optgroup>
+                    </select>
+                    <select id="snap-select" style="font-size: 0.8rem; padding: 0.2rem; flex: 1;">
+                        <option value="0.25">1/16 Snap</option>
+                        <option value="0.5">1/8 Snap</option>
+                        <option value="1">1/4 Snap</option>
+                        <option value="0">No Snap</option>
+                    </select>
+                    <select id="zoom-select" style="font-size: 0.8rem; padding: 0.2rem; flex: 1;">
+                        <option value="0.5">Zoom 50%</option>
+                        <option value="0.75">Zoom 75%</option>
+                        <option value="1" selected>Zoom 100%</option>
+                        <option value="1.5">Zoom 150%</option>
+                        <option value="2">Zoom 200%</option>
+                    </select>
+                </div>
+            </div>
+            <div class="transport">
+                <button id="btn-play" class="icon-btn" aria-label="Play">
+                    <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+                </button>
+                <button id="btn-stop" class="icon-btn" aria-label="Stop">
+                    <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h12v12H6z"/></svg>
+                </button>
+                <div class="tempo-control">
+                    <label for="tempo-input">BPM</label>
+                    <input type="number" id="tempo-input" min="20" max="300" value="100" style="width: 60px; background: var(--bg-dark); color: var(--accent-gold); border: 1px solid var(--accent-gold-dim); padding: 4px; text-align: center; border-radius: 4px; font-family: 'Lato', sans-serif; font-size: 0.9rem;">
+                </div>
+                <div class="header-edit-bar" id="header-edit-bar">
+                    <button id="btn-clear" class="edit-tool-btn danger" title="Clear All"><div class="nav-icon icon-clear"></div></button>
+                    <button id="btn-undo" class="edit-tool-btn" title="Undo (Ctrl+Z)"><div class="nav-icon icon-undo"></div></button>
+                    <button id="btn-redo" class="edit-tool-btn" title="Redo (Ctrl+Shift+Z)"><div class="nav-icon icon-redo"></div></button>
+                    <button id="btn-humanize" class="edit-tool-btn" title="Humanize Timing/Velocity"><div class="nav-icon icon-humanize"></div></button>
+                    <button id="btn-duplicate" class="edit-tool-btn" title="Duplicate Selection (Shift+D)"><div class="nav-icon icon-duplicate"></div></button>
+                    <button id="btn-respell" class="edit-tool-btn" title="Respell Selected Notes"><div class="nav-icon icon-respell"></div></button>
+                    <!-- Quick-Access Macro Icons -->
+                    <div id="pinned-macros" style="display: contents;"></div>
+                    <button id="btn-macro-bindings" class="edit-tool-btn" title="Macro Settings"><div class="nav-icon icon-keyboard"></div></button>
+                    <button id="btn-toggle-keyboard" class="edit-tool-btn" title="Toggle On-Screen Keyboard"><div class="nav-icon icon-piano"></div></button>
+                    <button id="btn-create-wavetable-direct" class="edit-tool-btn" title="Open Wavetable Maker"><div class="nav-icon icon-waveform" style="color: var(--accent-gold);"></div></button>
+                    <button id="btn-sample-editor-direct" class="edit-tool-btn" title="Open Sample Editor"><div class="nav-icon icon-sample-editor" style="color: var(--accent-gold);"></div></button>
+                    <button id="btn-theory-palette" class="edit-tool-btn" title="Toggle Harmonic Palette"><div class="nav-icon icon-inspect" style="color: #38bdf8;"></div></button>
+                    <button id="btn-shortcuts-help" class="edit-tool-btn" title="Keyboard Shortcuts"><div class="nav-icon icon-info"></div></button>
+                </div>
+            </div>
+        </header>
+
+        <main id="editor-area">
+            <div id="theory-palette-sidebar" class="hidden">
+                <div class="palette-header">
+                    <h3>Harmonic Palette</h3>
+                    <button id="btn-close-palette" class="close-btn">&times;</button>
+                </div>
+                <div id="palette-current-context">
+                    <div class="context-label">CURRENT CONTEXT</div>
+                    <div id="palette-chord-display">---</div>
+                    <div id="palette-rn-display">---</div>
+                </div>
+                <div class="palette-section">
+                    <div class="section-label">KOECHLIN SUGGESTIONS</div>
+                    <div id="palette-suggestions-list"></div>
+                </div>
+                <div class="palette-section">
+                    <div class="section-label">PARALLEL MODES</div>
+                    <div id="palette-modes-list"></div>
+                </div>
+            </div>
+            <div id="app-loading-indicator" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--accent-gold); font-family: 'Cinzel', serif; font-size: 1.5rem; z-index: 1000; pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,0.8); background: rgba(36,36,38,0.8); padding: 20px 40px; border-radius: 8px; border: 1px solid var(--accent-gold-dim);">Loading Engine...</div>
+            <div id="canvas-stack-container" style="position: relative; width: 100%; height: 100%; overflow: hidden;">
+                <canvas id="canvas-bg" style="position: absolute; top: 0; left: 0; z-index: 1;"></canvas>
+                <canvas id="canvas-data" style="position: absolute; top: 0; left: 0; z-index: 2; pointer-events: none;"></canvas>
+                <canvas id="canvas-overlay" style="position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none;"></canvas>
+                <canvas id="piano-roll" style="position: absolute; top: 0; left: 0; z-index: 4; background: transparent;"></canvas>
+                <div id="drum-sequencer-container" class="hidden" style="position: absolute; bottom: 0; left: 0; width: 100%; height: 35%; z-index: 5; background: var(--bg-panel); border-top: 2px solid var(--accent-gold);">
+                    <div id="drum-seq-header" style="height:25px; background:var(--bg-panel-header); display:flex; align-items:center; padding: 0 10px; font-size: 0.7rem; justify-content: space-between; border-bottom: 1px solid var(--accent-gold-dim);">
+                        <span style="font-family:Cinzel; color:var(--accent-gold);">DRUM PATTERN SEQUENCER</span>
+                        <div style="display:flex; gap:10px; align-items: center;">
+                            <label style="color:var(--text-muted); font-size:0.6rem;">STEPS</label>
+                            <select id="drum-step-count" style="font-size: 0.6rem; padding: 1px; height: 18px; background: var(--bg-dark); color: var(--accent-gold); border: 1px solid var(--accent-gold-dim); min-width: 45px;">
+                                <option value="8">8</option>
+                                <option value="16" selected>16</option>
+                                <option value="32">32</option>
+                                <option value="64">64</option>
+                            </select>
+                            <button id="btn-close-drum-seq" class="secondary-btn" style="padding:1px 5px; font-size:0.6rem; min-height: 18px; min-width: 20px;">&times;</button>
+                        </div>
+                    </div>
+                    <div id="drum-grid-wrapper" style="height:calc(100% - 25px); overflow:auto;">
+                        <canvas id="drum-sequencer-canvas"></canvas>
+                    </div>
+                </div>
+                <div id="arrangement-view-container" class="hidden" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; background: var(--bg-dark);"></div>
+            </div>
+            <div id="minimap-label" style="position: absolute; font-size: 0.6rem; color: var(--text-muted); pointer-events: none; text-transform: uppercase; letter-spacing: 1px; z-index: 5;">Minimap</div>
+            <div id="analysis-strip" style="position: absolute; bottom: 0; left: 50px; right: 0; height: 25px; background: rgba(0,0,0,0.6); border-top: 1px solid var(--accent-gold-dim); z-index: 5; display: flex; align-items: center; pointer-events: none; font-size: 0.85rem; color: var(--accent-gold); font-family: 'Lato', sans-serif; font-weight: bold;">
+                <div id="analysis-labels-viewport" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden;">
+                    <div id="analysis-labels-container" style="position: absolute; height: 100%; top: 0; left: 0; will-change: transform;"></div>
+                </div>
+            </div>
+            <div id="analysis-overlay"></div>
+            <div id="mobile-theory-hud" class="hidden">
+                <div class="hud-item">STEP: <span id="hud-step">0.0</span></div>
+                <div class="hud-item">PITCH: <span id="hud-pitch">---</span></div>
+                <div class="hud-item">CHORD: <span id="hud-chord">---</span></div>
+            </div>
+            <div id="loading-overlay" class="hidden">Generating...</div>
+            <div id="property-inspector" class="hidden">
+                <div style="margin-bottom: 6px; color: var(--accent-gold); font-family: Cinzel, serif; font-size: 0.85rem; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 3px;">Note Properties</div>
+                <div style="display: grid; grid-template-columns: 50px 1fr; gap: 5px; align-items: center;">
+                    <label>Track:</label>
+                    <select id="prop-track" style="background: #111; color: #fff; border: 1px solid #444; padding: 2px; font-size: 0.75rem;">
+                        <option value="melody">Melody</option>
+                        <option value="harmony">Harmony</option>
+                        <option value="soprano">Soprano</option>
+                        <option value="alto">Alto</option>
+                        <option value="tenor">Tenor</option>
+                        <option value="harmony_bass">Bass (Harm)</option>
+                        <option value="bass">Bass Track</option>
+                        <option value="pad">Pad</option>
+                        <option value="rhythm">Rhythm</option>
+                        <option value="drums">Drums</option>
+                    </select>
+                    <label>Pitch:</label> <input type="text" id="prop-pitch" style="background: #111; color: #fff; border: 1px solid #444; padding: 2px;">
+                    <label>Step:</label> <input type="number" step="0.25" id="prop-step" style="background: #111; color: #fff; border: 1px solid #444; padding: 2px;">
+                    <label>Dur:</label> <input type="number" step="0.25" id="prop-dur" style="background: #111; color: #fff; border: 1px solid #444; padding: 2px;">
+                    <label>Vel:</label> <input type="number" step="0.05" min="0" max="1" id="prop-velocity" style="background: #111; color: #fff; border: 1px solid #444; padding: 2px;">
+                    <label style="font-size: 0.6rem;">Morph:</label> <input type="number" step="0.01" min="0" max="1" id="prop-wt-morph" style="background: #111; color: #fff; border: 1px solid #444; padding: 2px;" title="Wavetable Frame Position (0-1)">
+                </div>
+                <div style="margin-top: 6px; padding-top: 4px; border-top: 1px solid #444;">
+                    <div style="font-size: 0.65rem; color: var(--accent-gold); margin-bottom: 2px; display: flex; justify-content: space-between;">
+                        <span>Binaural Overrides</span>
+                        <input type="checkbox" id="prop-spatial-enable" title="Enable Per-Note Spatialization">
+                    </div>
+                    <div id="spatial-controls" class="disabled" style="display: grid; grid-template-columns: 15px 1fr 40px; gap: 4px; align-items: center; opacity: 0.5; pointer-events: none;">
+                        <label>X:</label> <input type="range" id="prop-spatial-x" min="-1" max="1" step="0.01" value="0"> <input type="number" id="prop-spatial-x-num" step="0.1" class="num-input">
+                        <label>Y:</label> <input type="range" id="prop-spatial-y" min="-1" max="1" step="0.01" value="0"> <input type="number" id="prop-spatial-y-num" step="0.1" class="num-input">
+                        <label>Z:</label> <input type="range" id="prop-spatial-z" min="0" max="2" step="0.01" value="1"> <input type="number" id="prop-spatial-z-num" step="0.1" class="num-input">
+                    </div>
+                </div>
+                <div id="prop-groups-container" style="margin-top: 6px; padding-top: 4px; border-top: 1px solid #444;">
+                    <div style="font-size: 0.65rem; color: var(--accent-gold); margin-bottom: 2px;">Groups</div>
+                    <div id="prop-groups-list" style="display: flex; flex-direction: column; gap: 3px;"></div>
+                </div>
+                <div id="prop-ai-container" style="margin-top: 6px; padding-top: 4px; border-top: 1px solid #444;">
+                    <button id="btn-prop-ai-suggest" class="secondary-btn u-full-width" style="font-size: 0.65rem; padding: 4px;">AI VOICE-LEADING SUGGEST</button>
+                </div>
+                <button id="prop-delete" class="danger-btn" style="width: 100%; margin-top: 8px; font-size: 0.65rem; padding: 4px; border-style: dashed;">Delete Note</button>
+            </div>
+        </main>
+
+        <!-- Virtual Piano Keyboard (Task 218) -->
+        <div id="keyboard-container" class="hidden">
+            <button id="btn-kb-toggle-nav" class="secondary-btn" title="Collapse/Expand Controls">↕</button>
+            <div id="keyboard-toolbar">
+                <div id="keyboard-nav-scroll">
+                    <div class="kb-control-group">
+                        <label>Octave</label>
+                    <div style="display: flex; gap: 4px; align-items: center;">
+                        <button id="btn-kb-oct-down" class="secondary-btn">-</button>
+                        <span id="kb-oct-val">4</span>
+                        <button id="btn-kb-oct-up" class="secondary-btn">+</button>
+                    </div>
+                </div>
+                <div class="kb-control-group">
+                    <label>Duration</label>
+                    <select id="kb-dur-select">
+                        <option value="free">Freeform (Press)</option>
+                        <option value="0.25">1/16 Note</option>
+                        <option value="0.5">1/8 Note</option>
+                        <option value="1">1/4 Note</option>
+                        <option value="2">1/2 Note</option>
+                        <option value="4">Whole Note</option>
+                    </select>
+                </div>
+                <div class="kb-control-group">
+                    <label>Entry Mode</label>
+                    <select id="kb-mode-select">
+                        <option value="live">Live (Playhead)</option>
+                        <option value="chord">Chord (Locked)</option>
+                        <option value="sequential" selected>Sequential (Step)</option>
+                    </select>
+                </div>
+                <div class="kb-control-group">
+                    <label>Target Group</label>
+                    <div style="display: flex; gap: 4px; align-items: center;">
+                        <select id="kb-target-select" style="max-width: 120px;">
+                            <option value="none">Canvas (No Group)</option>
+                        </select>
+                        <button id="btn-kb-sync-step" class="secondary-btn" title="Sync Step to Current View">⟳</button>
+                        </div>
+                    </div>
+                    <button id="btn-kb-midi-rec" class="tool-btn active" title="Toggle Recording from Keyboard"><div class="nav-icon icon-usb" style="margin-right: 4px;"></div> MIDI IN</button>
+                </div>
+            </div>
+            <div id="piano-keyboard"></div>
+        </div>
+
+        <div id="marker-track" style="height: 30px; background: var(--bg-panel); border-top: 1px solid var(--accent-gold-dim); display: flex; align-items: center; padding: 0 10px; font-size: 0.7rem; color: var(--accent-gold); gap: 10px; overflow-x: auto;">
+            <button id="btn-add-marker" class="secondary-btn" style="padding: 2px 8px; font-size: 0.6rem;">+ MARKER</button>
+            <div id="markers-container" style="display: flex; gap: 5px;"></div>
+        </div>
+        <div id="violations-panel" style="position: absolute; top: 80px; right: 10px; width: 250px; background: rgba(36,36,38,0.9); border: 1px solid #f55; border-radius: 4px; padding: 10px; z-index: 110; display: none; max-height: 200px; overflow-y: auto;">
+            <h4 style="color: #f55; margin-top: 0; font-family: Cinzel; border-bottom: 1px solid #f55; padding-bottom: 5px; font-size: 0.8rem;">Pedagogical Violations</h4>
+            <ul id="violations-list" style="color: #faa; font-size: 0.7rem; padding-left: 15px; margin-bottom: 0;"></ul>
+        </div>
+
+        <button id="controls-toggle" class="controls-toggle-btn">Controls ▼</button>
+        <div class="controls-panel" id="controls-panel">
+            <div class="tab-bar">
+                <button class="tab-btn active" data-tab="main">Main</button>
+                <button class="tab-btn" data-tab="clips">Clips & Patterns</button>
+                <button class="tab-btn" data-tab="spatial">Spatial Mixer</button>
+                <button class="tab-btn" data-tab="samples">Samples & Wavetables</button>
+                <button class="tab-btn" data-tab="metadata">Metadata</button>
+            </div>
+
+            <div id="tab-content-main" class="tab-pane active">
+                <div class="control-group">
+                    <h3>Melody</h3>
+                <div class="row">
+                    <select id="scale-select" style="flex: 1;">
+                        <option value="C major">C Major (Ionian)</option>
+                        <option value="A minor">A Minor (Aeolian)</option>
+                        <option value="D dorian">D Dorian</option>
+                        <option value="F lydian">F Lydian</option>
+                        <option value="G mixolydian">G Mixolydian</option>
+                        <option value="C whole tone">Whole Tone</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-gen-melody" class="secondary-btn" style="flex: 1;">Generate</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <select id="import-quantize" style="font-size: 0.7rem; padding: 0.1rem; width: 60px;">
+                        <option value="0">None</option>
+                        <option value="0.25">1/16</option>
+                        <option value="0.5">1/8</option>
+                    </select>
+                    <button id="btn-import-melody" data-action="import-melody" class="secondary-btn" style="flex: 1;">Import MIDI</button>
+                    <input type="file" id="file-import-melody" accept=".mid,.midi" class="hidden">
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>Auto-Composer</h3>
+                <div class="row">
+                    <select id="auto-comp-profile" style="flex: 1; font-size: 0.75rem; border-color: var(--accent-gold-dim);" title="Orchestration Profile">
+                        <option value="satb">SATB (Chorale)</option>
+                        <option value="string_quartet">String Quartet</option>
+                        <option value="woodwind_trio">Woodwind Trio</option>
+                        <option value="brass_quintet">Brass Quintet</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.4rem;">
+                    <select id="auto-comp-form" style="flex: 1; font-size: 0.75rem;">
+                        <option value="sentence">Sentence (8 Bars)</option>
+                        <option value="period">Period (8 Bars)</option>
+                        <option value="binary">Binary (A-B)</option>
+                        <option value="ternary">Ternary (A-B-A)</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.4rem;">
+                    <select id="auto-comp-motif" style="flex: 1; font-size: 0.75rem;">
+                        <option value="new">Generate Motifs</option>
+                        <option value="selected">Use Selected Motif</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.4rem;">
+                    <button id="btn-auto-compose" class="secondary-btn" style="flex: 1; border-color: var(--accent-gold); background: rgba(197, 160, 89, 0.1);">Compose Structure</button>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>Harmonization</h3>
+                <div class="row" style="margin-bottom: 0.5rem; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <input type="checkbox" id="check-voice-crossing" style="width: 14px; height: 14px; cursor: pointer;">
+                        <label for="check-voice-crossing" style="font-size: 0.7rem; color: var(--text-main); cursor: pointer;">Voice Crossing</label>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <input type="checkbox" id="check-lock-harmony" style="width: 14px; height: 14px; cursor: pointer;">
+                        <label for="check-lock-harmony" style="font-size: 0.7rem; color: var(--text-main); cursor: pointer;" title="Only harmonize steps that have no existing harmony">Lock Existing</label>
+                    </div>
+                </div>
+                <div class="row">
+                    <select id="harmony-profile" style="flex: 1; font-size: 0.75rem; margin-bottom: 0.4rem;" title="Orchestration Profile">
+                        <option value="satb">SATB (Chorale)</option>
+                        <option value="string_quartet">String Quartet</option>
+                        <option value="woodwind_trio">Woodwind Trio</option>
+                        <option value="brass_quintet">Brass Quintet</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <select id="harmony-style" style="flex: 1;">
+                        <option value="strict">Strict (Koechlin SATB)</option>
+                        <option value="impressionist">Impressionist (Fauré/Ravel)</option>
+                        <option value="russian">Russian Romantic (Mediant)</option>
+                        <option value="planing">Planing (Debussy Parallel)</option>
+                        <option value="polytonal">Polytonal (Bitonal Centers)</option>
+                        <option value="pedal">Pedal Point (Tonic Sustained)</option>
+                        <option value="stable-seconds">Stable Seconds</option>
+                        <option value="secundal">Cinematic Secundal</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-gen-harmony" class="secondary-btn" style="flex: 1;">Harmonize</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-import-harmony" data-action="import-harmony" class="secondary-btn" style="flex: 1;">Import MIDI</button>
+                    <input type="file" id="file-import-harmony" accept=".mid,.midi" class="hidden">
+                </div>
+            </div>
+
+            <div class="control-group presets-group">
+                <h3>Presets</h3>
+                <div class="row">
+                    <select id="preset-select" style="flex: 1;">
+                        <option value="">Select Preset...</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-save-preset" class="secondary-btn" style="flex: 1;">Save</button>
+                    <button id="btn-load-preset" class="secondary-btn" style="flex: 1;">Load</button>
+                </div>
+            </div>
+
+            <!-- Edit panel moved to header as per Task 43 -->
+
+            <div class="control-group">
+                <h3>Environment</h3>
+                <div class="row">
+                    <select id="theme-select" style="flex: 1;">
+                        <option value="dark">Dark Mode</option>
+                        <option value="manuscript">Manuscript</option>
+                        <option value="blueprint">Blueprint</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <select id="reverb-select" style="flex: 1;">
+                        <option value="default">Default Reverb</option>
+                        <option value="cathedral">Cathedral</option>
+                        <option value="salon">Salon</option>
+                        <option value="studio">Studio</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-toggle-course" class="secondary-btn" style="flex: 1;" title="Toggle Pedagogical Feedback">Course: OFF</button>
+                    <button id="btn-notation" class="secondary-btn" style="flex: 1;">Notation</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <select id="minimap-pos-select" style="flex: 1;">
+                        <option value="bottom-right">Minimap: Bottom Right</option>
+                        <option value="bottom-left">Minimap: Bottom Left</option>
+                        <option value="top-right">Minimap: Top Right</option>
+                        <option value="top-left">Minimap: Top Left</option>
+                        <option value="off">Minimap: Off</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-tuning" class="secondary-btn" style="flex: 1;">Micro-Tuning</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="check-use-flats" style="width: 14px; height: 14px; cursor: pointer;">
+                    <label for="check-use-flats" style="font-size: 0.75rem; color: var(--text-main); cursor: pointer;">Use Flats (Enharmonic)</label>
+                    <input type="checkbox" id="check-ghost-labels" style="width: 14px; height: 14px; cursor: pointer; margin-left: 8px;">
+                    <label for="check-ghost-labels" style="font-size: 0.75rem; color: var(--text-main); cursor: pointer;">Ghost Labels</label>
+                </div>
+                <div class="row" style="margin-top: 0.5rem; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="check-disambiguate" style="width: 14px; height: 14px; cursor: pointer;">
+                    <label for="check-disambiguate" style="font-size: 0.75rem; color: var(--text-main); cursor: pointer;" title="Show a menu to pick which box to select when ghost boxes overlap">Disambiguate Overlaps</label>
+                </div>
+
+                <div class="row" style="margin-top: 0.8rem; border-top: 1px dashed var(--accent-gold-dim); padding-top: 8px;">
+                    <select id="env-preset-select" style="flex: 1.5; font-size: 0.7rem;" title="Environment Presets">
+                        <option value="">Environment Presets...</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.3rem;">
+                    <button id="btn-env-preset-save" class="secondary-btn" style="flex: 1; font-size: 0.65rem; padding: 4px;">Save</button>
+                    <button id="btn-env-preset-del" class="secondary-btn" style="flex: 1; font-size: 0.65rem; padding: 4px; color: #f55; border-color: #522;">Del</button>
+                </div>
+                <div class="row" style="margin-top: 0.3rem;">
+                    <button id="btn-env-preset-export" class="secondary-btn" style="flex: 1; font-size: 0.65rem; padding: 4px;">Export File</button>
+                    <button id="btn-env-preset-import" class="secondary-btn" style="flex: 1; font-size: 0.65rem; padding: 4px;">Import File</button>
+                    <input type="file" id="file-env-preset-import" accept=".json" class="hidden">
+                </div>
+                <div class="row" style="margin-top: 0.5rem; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="check-show-labels" style="width: 14px; height: 14px; cursor: pointer;">
+                        <label for="check-show-labels" style="font-size: 0.75rem; color: var(--text-main); cursor: pointer;">Show Chord Labels</label>
+                    </div>
+                    <select id="chord-label-mode" style="font-size: 0.65rem; padding: 0.1rem; max-width: 90px;" title="Labeling Logic">
+                        <option value="vertical">Vertical Stacks</option>
+                        <option value="beat">Per Beat</option>
+                        <option value="measure">Per Measure</option>
+                    </select>
+                    <select id="chord-respell-select" style="font-size: 0.65rem; padding: 0.1rem; max-width: 60px;" title="Chord Label Spelling">
+                        <option value="auto">Auto</option>
+                        <option value="sharps">Sharps</option>
+                        <option value="flats">Flats</option>
+                    </select>
+                    <div class="merge-repeated-wrapper" style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="check-merge-labels" style="width: 14px; height: 14px; cursor: pointer; margin-left: 5px;">
+                        <label for="check-merge-labels" style="font-size: 0.75rem; color: var(--text-main); cursor: pointer;">Merge Repeated</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>Export & Share</h3>
+                <div class="row">
+                    <select id="export-target" style="flex: 1;">
+                        <option value="all">All Tracks</option>
+                        <option value="melody">Melody Only</option>
+                        <option value="selected">Selected Notes Only</option>
+                    </select>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-export-midi" data-action="export-midi" class="secondary-btn" style="flex: 1;">MIDI</button>
+                    <button id="btn-export-wav" data-action="export-wav" class="secondary-btn" style="flex: 1;">WAV</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-export-musicxml" data-action="export-musicxml" class="secondary-btn" style="flex: 1;">MusicXML</button>
+                    <button id="btn-export-abc" data-action="export-abc" class="secondary-btn" style="flex: 1;">ABC</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-import-koechlin" data-action="import-koechlin" class="secondary-btn" style="flex: 1;">IMPORT .KOECHLIN</button>
+                    <input type="file" id="file-import-koechlin" accept=".koechlin" class="hidden">
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-save-project" class="secondary-btn" style="flex: 1; border-color: #4ade80; color: #4ade80;">SAVE PROJECT</button>
+                    <button id="btn-load-project" class="secondary-btn" style="flex: 1; border-color: #38bdf8; color: #38bdf8;">LOAD PROJECT</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-new-project" class="secondary-btn" style="flex: 1;">NEW PROJECT</button>
+                    <button id="btn-clear-projects" class="secondary-btn" style="flex: 1; color: #f5a623; border-color: #805b1a;">CLEAR PROJECTS</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-clear-all-data" class="secondary-btn" style="flex: 1; color: #f55; border-color: #7d2626;">CLEAR ALL DATA</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-export-koechlin" data-action="export-koechlin" class="secondary-btn" style="flex: 1;">EXPORT .KOECHLIN</button>
+                    <button id="btn-share" data-action="share-project" class="secondary-btn" style="flex: 1;">Share</button>
+                </div>
+                <div class="row" style="margin-top: 0.5rem;">
+                    <button id="btn-export-stems" data-action="export-stems" class="secondary-btn" style="flex: 1;">Stems</button>
+                </div>
+            </div>
+
+            <div class="control-group mixer-group">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <h3 style="margin: 0;">Mixer & Instruments</h3>
+                        <button id="btn-smart-orchestrate" class="secondary-btn" style="font-size: 0.5rem; padding: 2px 6px; border-color: var(--accent-gold);" title="Auto-assign instruments based on register">Smart Orch</button>
+                        <button id="btn-wam-registry" class="secondary-btn" style="font-size: 0.5rem; padding: 2px 6px;" title="Load third-party WAM instruments">Plugin Manager</button>
+                    </div>
+                    <button id="btn-toggle-mixer" class="secondary-btn" style="font-size: 0.5rem; padding: 2px 6px;">SHOW</button>
+                </div>
+                
+                <div id="mixer-collapsible" class="hidden">
+                    <div class="mixer-layout">
+                        <!-- Melody Track -->
+                        <div class="track-strip">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Melody</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="melody" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="melody" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="melody" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="melody">
+                                <option value="pluck">Koechlin Pluck</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="fm">FM Bell</option>
+                                <option value="am">AM Synth</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="melody" min="0" max="1.5" step="0.01" value="1.0">
+                                    <input type="number" class="vol-slider num-input" data-track="melody" min="0" max="1.5" step="0.01" value="1.0">
+                                </div>
+                            </div>
+
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="melody" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="melody" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="melody" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="melody" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="melody" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="melody" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Harmony Track -->
+                        <div class="track-strip">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Harmony</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="harmony" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="harmony" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="harmony" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="harmony">
+                                <option value="am">AM Warm</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="sine">Pure Sine</option>
+                                <option value="pad">Soft Pad</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="harmony" min="0" max="1.5" step="0.01" value="0.8">
+                                    <input type="number" class="vol-slider num-input" data-track="harmony" min="0" max="1.5" step="0.01" value="0.8">
+                                </div>
+                            </div>
+
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="harmony" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="harmony" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="harmony" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="harmony" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="harmony" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="harmony" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Harmony Subtrack: Soprano -->
+                        <div class="track-strip harmony-subtrack">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Soprano</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="soprano" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="soprano" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="soprano" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="soprano">
+                                <option value="am">AM Warm</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="sine">Pure Sine</option>
+                                <option value="pad">Soft Pad</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="soprano" min="0" max="1.5" step="0.01" value="0.8">
+                                    <input type="number" class="vol-slider num-input" data-track="soprano" min="0" max="1.5" step="0.01" value="0.8">
+                                </div>
+                            </div>
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="soprano" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="soprano" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="soprano" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="soprano" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="soprano" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="soprano" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Harmony Subtrack: Alto -->
+                        <div class="track-strip harmony-subtrack">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Alto</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="alto" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="alto" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="alto" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="alto">
+                                <option value="am">AM Warm</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="sine">Pure Sine</option>
+                                <option value="pad">Soft Pad</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="alto" min="0" max="1.5" step="0.01" value="0.8">
+                                    <input type="number" class="vol-slider num-input" data-track="alto" min="0" max="1.5" step="0.01" value="0.8">
+                                </div>
+                            </div>
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="alto" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="alto" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="alto" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="alto" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="alto" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="alto" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Harmony Subtrack: Tenor -->
+                        <div class="track-strip harmony-subtrack">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Tenor</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="tenor" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="tenor" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="tenor" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="tenor">
+                                <option value="am">AM Warm</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="sine">Pure Sine</option>
+                                <option value="pad">Soft Pad</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="tenor" min="0" max="1.5" step="0.01" value="0.8">
+                                    <input type="number" class="vol-slider num-input" data-track="tenor" min="0" max="1.5" step="0.01" value="0.8">
+                                </div>
+                            </div>
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="tenor" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="tenor" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="tenor" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="tenor" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="tenor" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="tenor" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Harmony Subtrack: Bass Line -->
+                        <div class="track-strip harmony-subtrack">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Bass Line</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="harmony_bass" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="harmony_bass" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="harmony_bass" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="harmony_bass">
+                                <option value="am">AM Warm</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="sine">Pure Sine</option>
+                                <option value="pad">Soft Pad</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="harmony_bass" min="0" max="1.5" step="0.01" value="0.8">
+                                    <input type="number" class="vol-slider num-input" data-track="harmony_bass" min="0" max="1.5" step="0.01" value="0.8">
+                                </div>
+                            </div>
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="harmony_bass" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="harmony_bass" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="harmony_bass" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="harmony_bass" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="harmony_bass" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="harmony_bass" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Bass Track -->
+                        <div class="track-strip">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Bass</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="bass" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="bass" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="bass" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="bass">
+                                <option value="saw">Fat Saw</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="sub">Deep Sub</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="bass" min="0" max="1.5" step="0.01" value="1.0">
+                                    <input type="number" class="vol-slider num-input" data-track="bass" min="0" max="1.5" step="0.01" value="1.0">
+                                </div>
+                            </div>
+
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="bass" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="bass" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="bass" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="bass" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="bass" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="bass" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Pad Track -->
+                        <div class="track-strip">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Pad</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="pad" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="pad" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="pad" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="pad">
+                                <option value="pad">Glassy Pad</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="choir">Vocaloidish</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="pad" min="0" max="1.5" step="0.01" value="0.7">
+                                    <input type="number" class="vol-slider num-input" data-track="pad" min="0" max="1.5" step="0.01" value="0.7">
+                                </div>
+                            </div>
+
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="pad" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="pad" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="pad" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="pad" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="pad" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="pad" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+                        
+                        <!-- Rhythm Guide -->
+                        <div class="track-strip">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Rhythm</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="rhythm" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="rhythm" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="rhythm" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="rhythm">
+                                <option value="fm">Click/Synth</option>
+                                <option value="modeled-piano">Modeled Grand Piano</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="rhythm" min="0" max="1.5" step="0.01" value="0.5">
+                                    <input type="number" class="vol-slider num-input" data-track="rhythm" min="0" max="1.5" step="0.01" value="0.5">
+                                </div>
+                            </div>
+
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="rhythm" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="rhythm" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="rhythm" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="rhythm" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="rhythm" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="rhythm" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+
+                        <!-- Drums -->
+                        <div class="track-strip">
+                            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom:5px;">
+                                <h4 style="margin:0; border:none; padding:0;">Drums</h4>
+                                <div style="display:flex; gap:2px;">
+                                    <button class="ms-btn btn-vis" data-track="drums" title="Toggle Visibility"><div class="nav-icon icon-visibility" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-mute" data-track="drums" title="Mute"><div class="nav-icon icon-audible" style="width:0.7rem; height:0.7rem;"></div></button>
+                                    <button class="ms-btn btn-solo" data-track="drums" title="Solo">S</button>
+                                </div>
+                            </div>
+                            <select class="inst-select" data-track="drums" title="Drums use specific kits">
+                                <option value="drums">Standard Kit</option>
+                                <option value="drum-model">Drum (Model)</option>
+                                <option value="cymbal">Cymbal (Model)</option>
+                                <option value="tubular-bell">Tubular Bell</option>
+                                <option value="tibetan-bowl">Tibetan Bowl</option>
+                                <option value="sigismund-bell">Sigismund Bell</option>
+                                <option value="wine-glass">Wine Glass</option>
+                                <option value="church-bell">Church Bell</option>
+                                <option value="shaker">Shaker</option>
+                                <option value="scraper">Scraper</option>
+                            </select>
+                            <div class="mixer-control">
+                                <label>Volume</label>
+                                <div class="slider-val-row">
+                                    <input type="range" class="vol-slider" data-track="drums" min="0" max="1.5" step="0.01" value="1.0">
+                                    <input type="number" class="vol-slider num-input" data-track="drums" min="0" max="1.5" step="0.01" value="1.0">
+                                </div>
+                            </div>
+
+                            <div class="eq-row">
+                                <div class="eq-knob"><span>LOW</span><input type="range" class="eq-low" data-track="drums" min="-12" max="12" step="1" value="0"><input type="number" class="eq-low num-input" data-track="drums" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>MID</span><input type="range" class="eq-mid" data-track="drums" min="-12" max="12" step="1" value="0"><input type="number" class="eq-mid num-input" data-track="drums" min="-12" max="12" step="1" value="0"></div>
+                                <div class="eq-knob"><span>HIGH</span><input type="range" class="eq-high" data-track="drums" min="-12" max="12" step="1" value="0"><input type="number" class="eq-high num-input" data-track="drums" min="-12" max="12" step="1" value="0"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="control-group" style="flex: 1 1 200px;">
+                <h3>Macros</h3>
+                <div class="row">
+                    <select id="macro-select" style="flex: 1; font-size: 0.7rem;" title="Macro Presets">
+                        <option value="">-- Select Macro --</option>
+                        <option value="dur-double">Double Duration</option>
+                        <option value="dur-halve">Halve Duration</option>
+                        <option value="oct-up">Octave Up</option>
+                        <option value="oct-down">Octave Down</option>
+                        <option value="vel-max">Velocity Max</option>
+                        <option value="vel-min">Velocity Min</option>
+                        <option value="quantize-16">Quantize 1/16</option>
+                        <option value="quantize-8">Quantize 1/8</option>
+                        <optgroup label="Voicing & Spacing">
+                            <option value="space-drop-2">Drop 2 Voicing</option>
+                            <option value="space-drop-3">Drop 3 Voicing</option>
+                            <option value="spread-r5">Spread Root & 5th</option>
+                            <option value="spread-37">Spread 3rd & 7th</option>
+                        </optgroup>
+                        <optgroup label="Interval Generation">
+                            <option value="gen-maj3">Add Major 3rd Above</option>
+                            <option value="gen-min3">Add Minor 3rd Above</option>
+                            <option value="gen-p5">Add Perfect 5th Above</option>
+                            <option value="gen-7th">Add Minor 7th Above</option>
+                            <option value="gen-11th">Add Perfect 11th Above</option>
+                            <option value="gen-13th">Add Major 13th Above</option>
+                            <option value="gen-sus2">Add Major 2nd Above</option>
+                            <option value="gen-sus4">Add Perfect 4th Above</option>
+                            <option value="gen-maj3-below">Add Major 3rd Below (as 5th)</option>
+                            <option value="gen-min3-below">Add Minor 3rd Below (as 5th)</option>
+                        </optgroup>
+                        <optgroup label="Chord Generation">
+                            <option value="gen-chord-maj">Generate Major Chord</option>
+                            <option value="gen-chord-min">Generate Minor Chord</option>
+                        </optgroup>
+                        <optgroup label="Visibility">
+                            <option value="vis-show-all">Show All Notes/Tracks</option>
+                            <option value="vis-show-selected-tracks">Show Only Selected Tracks</option>
+                            <option value="vis-hide-selected-tracks">Hide Selected Tracks</option>
+                            <option value="vis-with-notes">Show Only Tracks with Notes</option>
+                            <option value="vis-focus-range">Vertical Focus (Range)</option>
+                            <option value="vis-undo">Undo Visibility Change</option>
+                            <option value="vis-redo">Redo Visibility Change</option>
+                        </optgroup>
+                        <optgroup label="Nudging (Right)">
+                            <option value="nudge-r-16">Nudge Right 1/16th</option>
+                            <option value="nudge-r-8">Nudge Right 1/8th</option>
+                            <option value="nudge-r-4">Nudge Right 1/4th</option>
+                            <option value="nudge-r-2">Nudge Right 1/2</option>
+                            <option value="nudge-r-1w">Nudge Right 1 Whole</option>
+                            <option value="nudge-r-2w">Nudge Right 2 Whole</option>
+                        </optgroup>
+                        <optgroup label="Nudging (Left)">
+                            <option value="nudge-l-16">Nudge Left 1/16th</option>
+                            <option value="nudge-l-8">Nudge Left 1/8th</option>
+                            <option value="nudge-l-4">Nudge Left 1/4th</option>
+                            <option value="nudge-l-2">Nudge Left 1/2</option>
+                            <option value="nudge-l-1w">Nudge Left 1 Whole</option>
+                            <option value="nudge-l-2w">Nudge Left 2 Whole</option>
+                        </optgroup>
+                        <optgroup label="Structural Shifting">
+                            <option value="shift-all-1m">Shift All right 1 measure</option>
+                            <option value="shift-all-2m">Shift All right 2 measures</option>
+                            <option value="shift-sel-1m">Shift Selection right 1 measure</option>
+                            <option value="shift-sel-2m">Shift Selection right 2 measures</option>
+                        </optgroup>
+                        <optgroup label="Sequence & Routing">
+                            <option value="seq-reverse">Reverse Composition (Retrograde)</option>
+                            <option value="spatial-chain-tracks">Auto-Chain Nodes by Track</option>
+                            <option value="spatial-randomize-roots">Randomize Binaural Roots</option>
+                        </optgroup>
+                        <optgroup label="Management">
+                            <option value="manage-rename">Rename Collection</option>
+                        </optgroup>
+                    </select>
+                    <button id="btn-macro-apply" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">Apply Macro</button>
+                </div>
+            </div>
+
+                <div class="control-group snapshots-group" style="flex: 1 1 200px;">
+                    <h3>Snapshots</h3>
+                    <div class="row">
+                        <select id="snapshot-select" style="flex: 1; font-size: 0.7rem;" title="State Snapshots">
+                            <option value="">-- No Snapshot --</option>
+                        </select>
+                    </div>
+                    <div class="row" style="margin-top: 0.5rem;">
+                        <button id="btn-save-snapshot" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">Save</button>
+                        <button id="btn-load-snapshot" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">Load</button>
+                    </div>
+                </div>
+
+                <div class="control-group harmonic-tools-group" style="flex: 1 1 200px;">
+                    <h3>Harmonic Tools</h3>
+                    <div class="row">
+                        <select id="transform-type" style="flex: 1; font-size: 0.7rem;">
+                            <option value="negative">Negative Harmony (Prompt Axis)</option>
+                            <option value="remap">Scale Remap (Prompt Target)</option>
+                            <optgroup label="Modal Shifting">
+                                <option value="sharpen-2">Sharpen 2nd (#2)</option>
+                                <option value="flatten-2">Flatten 2nd (b2)</option>
+                                <option value="sharpen-3">Sharpen 3rd (#3)</option>
+                                <option value="flatten-3">Flatten 3rd (b3)</option>
+                                <option value="sharpen-4">Sharpen 4th (#4)</option>
+                                <option value="flatten-4">Flatten 4th (b4)</option>
+                                <option value="sharpen-6">Sharpen 6th (#6)</option>
+                                <option value="flatten-6">Flatten 6th (b6)</option>
+                                <option value="sharpen-7">Sharpen 7th (#7)</option>
+                                <option value="flatten-7">Flatten 7th (b7)</option>
+                            </optgroup>
+                            <optgroup label="Substitutions">
+                                <option value="sub-tritone">Tritone Substitution</option>
+                                <option value="sub-relative">Relative Major/Minor</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="row" style="margin-top: 0.5rem;">
+                        <button id="btn-transform-apply" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">Apply to Selection</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-content-spatial" class="tab-pane">
+                <div style="width:100%; display:flex; flex-direction:column; gap:10px;">
+                    <div class="control-group" style="width:100%; border:none; padding:0;">
+                        <h3 style="text-align:left; border-bottom:1px solid var(--accent-gold-dim); margin-bottom:10px; padding-bottom:5px;">2D Stage Mixer (Binaural Positioning)</h3>
+                        <p style="font-size:0.6rem; color:var(--text-muted); margin-bottom:10px;">Drag track icons to set their default 3D HRTF positions. Middle is listener.</p>
+                        <div id="spatial-mixer-container" style="width:100%; display: flex; flex-direction: column; gap: 15px; align-items: center;">
+                            <div style="display: flex; gap: 15px; width: 100%; max-width: 800px; flex-wrap: wrap; justify-content: center;">
+                                <div class="spatial-view-wrapper" style="flex: 1 1 300px; height: 300px; background:var(--bg-dark); border:1px solid var(--accent-gold-dim); position:relative; overflow:hidden; border-radius:8px;">
+                                    <div style="position: absolute; top: 5px; left: 10px; font-size: 0.55rem; color: var(--accent-gold); pointer-events: none; text-transform: uppercase;">Top View (Depth & Width)</div>
+                                    <canvas id="spatial-mixer-top-canvas" style="width:100%; height:100%; cursor:crosshair;"></canvas>
+                                </div>
+                                <div class="spatial-view-wrapper" style="flex: 1 1 300px; height: 300px; background:var(--bg-dark); border:1px solid var(--accent-gold-dim); position:relative; overflow:hidden; border-radius:8px;">
+                                    <div style="position: absolute; top: 5px; left: 10px; font-size: 0.55rem; color: var(--accent-gold); pointer-events: none; text-transform: uppercase;">Front View (Height & Width)</div>
+                                    <canvas id="spatial-mixer-front-canvas" style="width:100%; height:100%; cursor:crosshair;"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="spatial-mixer-legend" style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+                            <!-- Populated by JS -->
+                        </div>
+
+                        <div id="spatial-mixer-fine-tuning" style="margin-top: 25px; border-top: 1px solid var(--accent-gold-dim); padding-top: 15px;">
+                            <h4 style="font-family: Cinzel; color: var(--accent-gold); font-size: 0.8rem; margin-bottom: 15px;">Track Channel Spatialization</h4>
+                            <div id="spatial-controls-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; width: 100%;">
+                                <!-- Populated by JS -->
+                            </div>
+                        </div>
+
+                        <div id="spatial-nodes-registry" style="margin-top: 25px; border-top: 1px solid var(--accent-gold-dim); padding-top: 15px;">
+                            <h4 style="font-family: Cinzel; color: var(--accent-gold); font-size: 0.8rem; margin-bottom: 10px;">Binaural Node Registry & Inheritance</h4>
+                            <p style="font-size:0.6rem; color:var(--text-muted); margin-bottom:10px;">Nodes are placed on the canvas using the Binaural Routing tool. Drag from a node to a note to link them.</p>
+                            <div id="spatial-nodes-list" class="library-list">
+                                <!-- Populated by JS -->
+                                <div style="font-size: 0.65rem; color: var(--text-muted); text-align: center; padding: 10px;">No spatial nodes placed on canvas.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-content-clips" class="tab-pane">
+                <div class="sub-tab-bar">
+                    <button class="sub-tab-btn active" data-sub-tab="phrases">Phrases</button>
+                    <button class="sub-tab-btn" data-sub-tab="melodies">Melodies</button>
+                    <button class="sub-tab-btn" data-sub-tab="drums">Drums</button>
+                    <button class="sub-tab-btn" data-sub-tab="tunings">Tunings</button>
+                    <button class="sub-tab-btn" data-sub-tab="multis">Multis</button>
+                    <button class="sub-tab-btn" data-sub-tab="library">Library</button>
+                </div>
+                
+                <div id="sub-tab-phrases" class="sub-tab-pane active">
+                    <div style="display:flex; gap:5px; margin-bottom:10px;">
+                        <button id="btn-add-phrase" class="secondary-btn" style="flex:1;">+ Add Selected as Phrase</button>
+                        <button id="btn-clear-phrases" class="secondary-btn" style="color:#f55; border-color:#f55;" title="Clear All Phrases">Clear All</button>
+                    </div>
+                    <div id="phrase-library-list" class="library-list"></div>
+                </div>
+                
+                <div id="sub-tab-melodies" class="sub-tab-pane">
+                    <div style="display:flex; gap:5px; margin-bottom:10px;">
+                        <button id="btn-add-melody" class="secondary-btn" style="flex:1;">+ Add Selected as Melody</button>
+                        <button id="btn-clear-melodies" class="secondary-btn" style="color:#f55; border-color:#f55;" title="Clear All Melodies">Clear All</button>
+                    </div>
+                    <div id="melody-library-list" class="library-list"></div>
+                </div>
+
+                <div id="sub-tab-drums" class="sub-tab-pane">
+                    <div style="display: flex; gap: 5px; margin-bottom: 10px;">
+                        <button id="btn-add-drum-pattern" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">+ New Pattern</button>
+                        <button id="btn-save-current-drum-pattern" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">+ Save Sequencer</button>
+                        <button id="btn-clear-drums" class="secondary-btn" style="color:#f55; border-color:#f55;" title="Clear All Drum Patterns">Clear</button>
+                    </div>
+                    <div id="drum-project-instances-list" class="library-list" style="margin-bottom: 15px; border-bottom: 1px dashed var(--accent-gold-dim); padding-bottom: 10px;"></div>
+                    <div id="drum-pattern-library-list" class="library-list"></div>
+                </div>
+
+                <div id="sub-tab-tunings" class="sub-tab-pane">
+                    <div style="display:flex; gap:5px; margin-bottom:10px;">
+                        <button id="btn-add-tuning-group" class="secondary-btn" style="flex:1;">+ Add Tuning Group</button>
+                        <button id="btn-clear-tunings" class="secondary-btn" style="color:#f55; border-color:#f55;" title="Clear All Tunings">Clear All</button>
+                    </div>
+                    <div id="tuning-library-list" class="library-list"></div>
+                </div>
+
+                <div id="sub-tab-multis" class="sub-tab-pane">
+                    <div style="display:flex; gap:5px; margin-bottom:10px;">
+                        <button id="btn-add-multi" class="secondary-btn" style="flex:1;">+ Add Selected as Multi-Collection</button>
+                        <button id="btn-clear-multis" class="secondary-btn" style="color:#f55; border-color:#f55;" title="Clear All Multis">Clear All</button>
+                    </div>
+                    <div id="multis-library-list" class="library-list"></div>
+                </div>
+
+                <div id="sub-tab-library" class="sub-tab-pane">
+                    <div id="factory-library-list" class="library-list" style="margin-bottom: 15px; border-bottom: 1px dashed var(--accent-gold-dim); padding-bottom: 10px;"></div>
+
+                    <div style="margin-top: 15px; border-top: 1px dashed var(--accent-gold-dim); padding-top: 10px;">
+                        <div style="display:flex; gap:5px; margin-bottom:10px;">
+                            <button id="btn-add-global-lib" class="secondary-btn" style="flex:1; font-size: 0.7rem;">Add Selection to Library</button>
+                            <button id="btn-clear-global-library" class="secondary-btn" style="color:#f55; border-color:#f55; font-size:0.7rem;" title="Clear All Library Items">Clear All</button>
+                        </div>
+                        <div id="global-library-list" class="library-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-content-samples" class="tab-pane">
+                <div class="sub-tab-bar" style="width: 100%;">
+                    <button class="sub-tab-btn active" data-sub-tab="user-samples">Samples</button>
+                    <button class="sub-tab-btn" data-sub-tab="user-wavetables">Wavetables</button>
+                </div>
+
+                <!-- User Samples Sub-Tab -->
+                <div id="sub-tab-user-samples" class="sub-tab-pane active" style="width: 100%;">
+                    <div class="control-group" style="width: 100%; border: none; padding: 0;">
+                        <h3 style="text-align: left; border-bottom: 1px solid var(--accent-gold-dim); margin-bottom: 10px; padding-bottom: 5px;">Custom Instrument Sampler</h3>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                            <button id="btn-upload-sample" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">+ Upload</button>
+                            <input type="file" id="file-sample-upload" accept="audio/*" class="hidden">
+                            <button id="btn-record-sample" class="secondary-btn" style="flex: 1; font-size: 0.7rem; border-color: #f55; color: #f55;">● Record</button>
+                            <button id="btn-create-sample-bank" class="secondary-btn" style="flex: 1; font-size: 0.7rem; border-color: #38bdf8; color: #38bdf8;">+ New Bank</button>
+                        </div>
+                        <div style="display:flex; gap:5px; margin-bottom:5px; justify-content:flex-end;">
+                            <button id="btn-clear-samples" class="secondary-btn" style="color:#f55; border-color:#f55; font-size:0.6rem;">Clear All Samples</button>
+                        </div>
+                        <div id="sample-list-container" class="library-list">
+                            <!-- Populated by JS -->
+                            <div style="font-size: 0.65rem; color: var(--text-muted); text-align: center; padding: 10px;">No custom samples yet.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- User Wavetables Sub-Tab -->
+                <div id="sub-tab-user-wavetables" class="sub-tab-pane" style="width: 100%;">
+                    <div class="control-group" style="width: 100%; border: none; padding: 0;">
+                        <h3 style="text-align: left; border-bottom: 1px solid var(--accent-gold-dim); margin-bottom: 10px; padding-bottom: 5px;">Wavetable Maker</h3>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                            <button id="btn-create-wavetable" class="secondary-btn" style="flex: 1; font-size: 0.75rem;">+ New Wavetable</button>
+                            <button id="btn-import-wavetable" class="secondary-btn" style="flex: 1; font-size: 0.75rem;">Import .WTBL</button>
+                            <button id="btn-prune-wavetables" class="secondary-btn" style="flex: 1; font-size: 0.75rem; border-color: #f55; color: #f55;" title="Remove unused waveforms from project">Prune Unused</button>
+                        </div>
+                        <div style="display:flex; gap:5px; margin-bottom:5px; justify-content:flex-end;">
+                            <button id="btn-clear-wavetables" class="secondary-btn" style="color:#f55; border-color:#f55; font-size:0.6rem;">Clear All Wavetables</button>
+                        </div>
+                        <div id="wavetable-list-container" class="library-list">
+                            <!-- Populated by JS -->
+                            <div style="font-size: 0.65rem; color: var(--text-muted); text-align: center; padding: 10px;">No custom wavetables created.</div>
+                        </div>
+                        <p style="font-size: 0.6rem; color: var(--text-muted); margin-top: 8px; font-style: italic;">
+                            Wavetables allow for evolving, morphed synthesis. Once created, they appear in your instrument list as high-fidelity oscillators.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-content-metadata" class="tab-pane">
+                <div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+                    <div class="control-group" style="width: 100%; border: none; padding: 0;">
+                        <h3 style="text-align: left; border-bottom: 1px solid var(--accent-gold-dim); margin-bottom: 10px; padding-bottom: 5px;">Project Identity</h3>
+                        <div style="display: grid; grid-template-columns: 100px 1fr; gap: 8px; align-items: center;">
+                            <label>Project Title:</label>
+                            <input type="text" id="meta-title" placeholder="Untitled Masterpiece" style="background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 6px;">
+                            
+                            <label>Composer:</label>
+                            <input type="text" id="meta-author" placeholder="Anonymous" style="background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 6px;">
+                            
+                            <label>Copyright:</label>
+                            <input type="text" id="meta-copyright" placeholder="© 2024" style="background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 6px;">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 8px;">
+                            <label>Description:</label>
+                            <textarea id="meta-description" rows="3" style="background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 6px; font-family: 'Lato', sans-serif; resize: vertical;" placeholder="Add notes about this composition..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="control-group" style="width: 100%; border: none; padding: 0; margin-top: 10px;">
+                        <h3 style="text-align: left; border-bottom: 1px solid var(--accent-gold-dim); margin-bottom: 10px; padding-bottom: 5px;">Annotations & Highlights</h3>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                            <button id="btn-add-freeform-anno" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">+ Canvas Annotation</button>
+                            <button id="btn-highlight-selection" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">Highlight Selection</button>
+                            <button id="btn-export-annotations-md" class="secondary-btn" style="flex: 1; font-size: 0.7rem;">Export to MD</button>
+                        </div>
+
+                        <div id="annotations-list-container" class="library-list" style="max-height: 200px; overflow-y: auto; background: rgba(0,0,0,0.2); border-radius: 4px; padding: 5px;">
+                            <!-- Populated by JS -->
+                            <div style="font-size: 0.65rem; color: var(--text-muted); text-align: center; padding: 10px;">No annotations yet.</div>
+                        </div>
+                        <p style="font-size: 0.6rem; color: var(--text-muted); margin-top: 8px; font-style: italic;">
+                            Use these tools to mark sections, remind yourself of harmonic pivots, or highlight pedagogical areas. Annotations are saved with your project.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="notation-modal" class="hidden" style="position: fixed; top: 10%; left: 10%; width: 80%; height: 80%; background: #fff; z-index: 1000; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); display: flex; flex-direction: column;">
+        <div style="padding: 10px; background: #eee; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ccc;">
+            <h3 style="color: #333; margin: 0;">Notation View</h3>
+            <button id="btn-close-notation" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #333;">&times;</button>
+        </div>
+        <div id="notation-container" style="flex: 1; overflow: auto; padding: 20px; background: #fff;"></div>
+    </div>
+
+    <div id="error-modal" class="hidden" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80%; max-width: 600px; max-height: 80%; background: var(--bg-panel); z-index: 9999; border: 2px solid #f55; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.8); display: flex; flex-direction: column;">
+        <div style="padding: 10px; background: #522; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f55;">
+            <h3 style="color: #fff; margin: 0; font-family: 'Cinzel', serif;">Application Error</h3>
+            <button id="btn-close-error" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #fff;">&times;</button>
+        </div>
+        <div style="flex: 1; overflow: auto; padding: 20px; background: #111;">
+            <pre id="error-message-text" style="color: #f55; white-space: pre-wrap; font-family: monospace; font-size: 0.8rem;"></pre>
+        </div>
+        <div style="padding: 10px; background: var(--bg-panel); border-top: 1px solid #444; display: flex; justify-content: flex-end;">
+            <button id="btn-copy-error" class="secondary-btn" style="border-color: #f55; color: #f55;">Copy to Clipboard</button>
+        </div>
+    </div>
+
+
+
+    <div id="wave-samples-modal" class="hidden" style="position: fixed; top: 15%; left: 50%; transform: translateX(-50%); width: 80%; max-width: 500px; background: var(--bg-panel); z-index: 4000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.9); padding: 20px; display: flex; flex-direction: column; max-height: 70%;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 8px;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel; font-size: 1rem;">Browse Wave Samples</h3>
+            <button id="btn-close-wave-samples" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #f55;">&times;</button>
+        </div>
+        <div id="wave-samples-list" class="library-list" style="overflow-y: auto; flex: 1; padding-right: 5px;">
+            <!-- Populated by JS -->
+        </div>
+    </div>
+
+    <div id="custom-scale-modal" class="hidden" style="position: fixed; top: 10%; left: 25%; width: 50%; background: var(--bg-panel); z-index: 1000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); padding: 20px; overflow-y: auto; max-height: 80%;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel;">Custom Scale Editor</h3>
+            <button id="btn-close-custom-scale" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div>
+            <label>Scale Name:</label>
+            <input type="text" id="custom-scale-name" style="width: 100%; margin-top: 5px; margin-bottom: 10px; background: #111; color: #fff; border: 1px solid #444; padding: 5px;">
+            <label>Number of Tones per Octave:</label>
+            <input type="number" id="custom-scale-tones" value="12" min="1" max="100" style="width: 100%; margin-top: 5px; margin-bottom: 10px; background: #111; color: #fff; border: 1px solid #444; padding: 5px;">
+            
+            <div id="custom-scale-degrees" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 5px; margin-bottom: 15px;">
+                <!-- Generated by JS -->
+            </div>
+
+            <div id="scale-io" style="display: flex; gap: 5px; margin-top: 10px;">
+                <button id="btn-export-scale" data-action="export-scale" class="secondary-btn" style="font-size: 0.6rem; flex: 1;">Export Scale</button>
+                <button id="btn-import-scale" data-action="import-scale" class="secondary-btn" style="font-size: 0.6rem; flex: 1;">Import Scale</button>
+                <input type="file" id="file-import-scale" accept=".json" class="hidden">
+            </div>
+            <div style="display: flex; gap: 5px; margin-top: 10px;">
+                <button id="btn-apply-custom-scale" class="secondary-btn" style="flex: 1;">Apply & Select</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="history-browser-modal" class="hidden" style="position: fixed; top: 5%; left: 10%; width: 80%; height: 90%; background: var(--bg-panel); z-index: 9000; border: 2px solid var(--accent-gold); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.9); display: flex; flex-direction: column; overflow: hidden;">
+        <div style="padding: 15px 20px; background: var(--bg-panel-header); border-bottom: 1px solid var(--accent-gold-dim); display: flex; justify-content: space-between; align-items: center;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel;">Session History Browser (Undo Tree)</h3>
+            <button id="btn-close-history-browser" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #f55;">&times;</button>
+        </div>
+        <div id="history-tree-container" style="flex: 1; overflow: auto; padding: 20px; background: #000; display: flex; flex-direction: column; gap: 10px;">
+            <!-- Tree branches populated here -->
+        </div>
+        <div style="padding: 10px 20px; background: rgba(0,0,0,0.4); border-top: 1px solid rgba(255,255,255,0.05); font-size: 0.65rem; color: var(--text-muted);">
+            Blue nodes represent branching points. Your current path is highlighted in gold.
+        </div>
+    </div>
+
+    <div id="shortcuts-modal" class="hidden" style="position: fixed; top: 10%; left: 25%; width: 50%; background: var(--bg-panel); z-index: 1000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); padding: 20px; overflow-y: auto; max-height: 80%;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel;">Keyboard Shortcuts</h3>
+            <button id="btn-close-shortcuts" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr; gap: 10px; color: var(--text-main); font-size: 0.8rem;">
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Space</strong></span><span>Play / Pause</span></div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Ctrl/Cmd + Z</strong></span><span>Undo</span></div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Ctrl/Cmd + Shift + Z</strong></span><span>Redo</span></div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Shift + D</strong></span><span>Duplicate Selected Notes</span></div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Backspace / Delete</strong></span><span>Delete Selected Notes</span></div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Scroll Wheel</strong></span><span>Pan Canvas</span></div>
+            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding-bottom: 5px;"><span><strong>Ctrl + Scroll Wheel</strong></span><span>Zoom Canvas</span></div>
+        </div>
+    </div>
+
+    <div id="macro-bindings-modal" class="hidden" style="position: fixed; top: 10%; left: 25%; width: 50%; background: var(--bg-panel); z-index: 1000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); padding: 20px; overflow-y: auto; max-height: 80%;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel;">Macro Settings</h3>
+            <button id="btn-close-macro-bindings" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px;">Assign custom keyboard shortcuts and pin macros to the toolbar.</p>
+            <div id="macro-bindings-list" style="display: flex; flex-direction: column; gap: 5px;">
+                <!-- Generated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Wavetable Editor Modal (Task 335) -->
+    <div id="wavetable-editor-modal" class="hidden" style="position: fixed; top: 5%; left: 5%; width: 90%; height: 90%; background: var(--bg-panel); z-index: 3000; border: 2px solid var(--accent-gold); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.9); display: flex; flex-direction: column; overflow: hidden;">
+        <div style="padding: 5px 20px; background: rgba(0,0,0,0.4); border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.65rem; color: var(--accent-gold); text-transform: uppercase; letter-spacing: 1px; display: flex; align-items: center; gap: 10px;">
+            Edit Waveform: <input type="text" id="wt-name-input" placeholder="Wavetable Name" style="background: transparent; border: none; border-bottom: 1px dashed rgba(197, 160, 89, 0.3); color: #fff; font-size: 0.65rem; width: 200px; text-transform: uppercase;">
+        </div>
+        <div style="padding: 10px 20px; background: var(--bg-panel-header); border-bottom: 1px solid var(--accent-gold-dim); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h2 style="font-family: Cinzel; color: var(--accent-gold); margin: 0; font-size: 1.1rem;">Wavetable Master</h2>
+            </div>
+            <div id="wt-header-controls" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end;">
+                <button id="btn-wt-preview" class="secondary-btn" style="padding: 4px 8px; border-color: #4ade80; color: #4ade80;" title="Preview Waveform"><div class="nav-icon icon-play-circle"></div></button>
+                <button id="btn-wt-scan-mic" class="secondary-btn" style="font-size: 0.65rem; border-color: #f55; color: #f55;" title="Scan 1024 samples from microphone directly into frame"><div class="nav-icon icon-mic" style="margin-right:4px;"></div> SCAN MIC</button>
+                <button id="btn-wt-extract-sample" class="secondary-btn" style="font-size: 0.65rem; border-color: #38bdf8; color: #38bdf8;" title="Extract harmonics from a sample in your library"><div class="nav-icon icon-extract" style="margin-right:4px;"></div> EXTRACT</button>
+                <button id="btn-wt-import-wav" class="secondary-btn" style="font-size: 0.65rem;"><div class="nav-icon icon-upload" style="margin-right:4px;"></div> IMPORT</button>
+                <button id="btn-wt-export-wav" class="secondary-btn" style="font-size: 0.65rem;">WAV</button>
+                <button id="btn-wt-export" class="secondary-btn" style="font-size: 0.65rem;">.WTBL</button>
+                <button id="btn-wt-save" class="secondary-btn" style="font-size: 0.65rem; border-color: var(--accent-gold); color: var(--accent-gold);"><div class="nav-icon icon-save-as-new" style="margin-right:4px;"></div> SAVE</button>
+                <button id="btn-wt-help" class="secondary-btn" style="font-size: 0.7rem; width: 30px;" title="Wavetable Guide">?</button>
+                <button id="btn-close-wt-editor" class="secondary-btn danger-btn" style="font-size: 1.2rem; line-height: 1; padding: 2px 10px; color: #f55; border-color: #f55; font-weight: bold;" title="Close Editor">&times;</button>
+            </div>
+        </div>
+
+        <div id="wt-help-overlay" class="hidden" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.92); z-index: 5000; padding: 40px; color: var(--text-main); font-family: Lato, sans-serif; overflow-y: auto;">
+             <h3 style="font-family: Cinzel; color: var(--accent-gold); margin-bottom: 20px; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 10px;">Wavetable Master Quick Guide</h3>
+             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 30px;">
+                 <div>
+                     <h4 style="color: var(--accent-gold); font-family: Cinzel; font-size: 0.9rem;">Frame Creation & Morphing</h4>
+                     <p style="font-size: 0.75rem; line-height: 1.6; margin-top: 10px; color: #ccc;">
+                         • <strong>Draw:</strong> Shapes the waveform for the current active frame.<br>
+                         • <strong>Morphing:</strong> The engine blends between frames. Use <strong>SMOOTH MORPH</strong> to generate a 64-frame evolution between your keyframes.<br>
+                         • <strong>Mic Scan:</strong> Instantly captures a 1024-sample slice from your mic, find the nearest zero-crossing, and maps it to the current frame.
+                         • <strong>Extract:</strong> Pulls spectral data from an existing sample in your library, allowing you to transform recordings into playable oscillators.
+                     </p>
+                 </div>
+                 <div>
+                     <h4 style="color: var(--accent-gold); font-family: Cinzel; font-size: 0.9rem;">Spectral & Additive Tools</h4>
+                     <p style="font-size: 0.75rem; line-height: 1.6; margin-top: 10px; color: #ccc;">
+                         • <strong>Additive Partials:</strong> Precisely dial in 32 harmonics.<br>
+                         • <strong>DFT Sync:</strong> Freehand drawing automatically recalculates partial sliders to match the frequency spectrum.<br>
+                         • <strong>Normalization:</strong> Scales the amplitude to ensure consistent volume regardless of harmonic complexity.
+                     </p>
+                 </div>
+                 <div>
+                     <h4 style="color: var(--accent-gold); font-family: Cinzel; font-size: 0.9rem;">Interoperability</h4>
+                     <p style="font-size: 0.75rem; line-height: 1.6; margin-top: 10px; color: #ccc;">
+                         • <strong>.WTBL:</strong> Binary package containing all frames and metadata.<br>
+                         • <strong>WAV Import:</strong> Load single-cycle cycles or slice long recordings into multiple frames automatically.<br>
+                         • <strong>Project Save:</strong> Custom wavetables appear in the Mixer instrument list once saved.
+                     </p>
+                 </div>
+             </div>
+             <button id="btn-wt-help-close" class="secondary-btn" style="margin-top: 30px; border-color: var(--accent-gold); min-width: 120px;">DISMISS</button>
+        </div>
+        
+        <div id="wt-editor-layout" style="flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch;">
+            <!-- Left: Waveform View -->
+            <div style="display: flex; flex-direction: column; gap: 15px; min-width: 0;">
+                <div id="wt-main-canvas-container" style="flex: 1; background: #000; border: 1px solid #444; border-radius: 8px; position: relative; cursor: crosshair; overflow: hidden; touch-action: none;">
+                    <canvas id="wt-main-canvas" style="width: 100%; height: 100%; touch-action: none;"></canvas>
+                    <div style="position: absolute; top: 10px; left: 10px; pointer-events: none; display: flex; gap: 10px;">
+                        <span style="font-size: 0.6rem; color: var(--accent-gold); background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 4px;">FRAME: <span id="wt-frame-indicator">0</span></span>
+                    </div>
+                </div>
+                
+                <div id="wt-timeline" style="height: 120px; display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px;" class="u-scrollbar-thin">
+                    <!-- Frames rendered here -->
+                </div>
+                
+                <div style="display: flex; gap: 15px; align-items: center; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px;">
+                    <button id="btn-wt-add-frame" class="secondary-btn" style="font-size: 0.7rem;">+ ADD FRAME</button>
+                    <button id="btn-wt-normalize" class="secondary-btn" style="font-size: 0.7rem;">NORM</button>
+                    <button id="btn-wt-interpolate" class="secondary-btn" style="font-size: 0.7rem;" title="Generate smooth transitions between frames">SMOOTH MORPH</button>
+                    <div style="flex: 1;"></div>
+                    <label style="font-size: 0.6rem; color: var(--text-muted);">MORPH MODE:</label>
+                    <select id="wt-morph-mode" style="font-size: 0.65rem; padding: 4px;">
+                        <option value="linear">Linear</option>
+                        <option value="cubic">Cubic Spline</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- Right: Additive & Harmonic Tools -->
+            <div id="wt-tools-panel" style="display: flex; flex-direction: column; gap: 15px; overflow-y: auto; padding-right: 5px; transition: all 0.3s ease;" class="u-scrollbar-thin">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <div class="sub-tab-bar" style="margin-bottom: 0; flex: 1;">
+                        <button class="sub-tab-btn active" id="btn-wt-tab-additive">Additive</button>
+                        <button class="sub-tab-btn" id="btn-wt-tab-presets">Presets</button>
+                    </div>
+                    <button id="btn-wt-collapse-tools" class="secondary-btn" style="margin-left: 10px; padding: 2px 6px; font-size: 0.6rem;" title="Collapse tools for more drawing space">»</button>
+                </div>
+
+                <div id="wt-panel-additive">
+                    <div class="control-group">
+                        <h3 style="font-size: 0.75rem;">Additive Partials</h3>
+                        <div id="wt-partials-container" style="display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto;">
+                            <!-- Generated Partials Sliders -->
+                        </div>
+                        <button id="btn-wt-clear-partials" class="secondary-btn u-full-width" style="font-size: 0.6rem; margin-top: 10px;">RESET HARMONICS</button>
+                    </div>
+                    
+                    <div class="control-group">
+                        <h3 style="font-size: 0.75rem;">Spectral Visualizer</h3>
+                        <canvas id="wt-fft-canvas" width="260" height="100" style="background: #000; width: 100%; height: 100px; border-radius: 4px;"></canvas>
+                    </div>
+                </div>
+
+                <div id="wt-panel-presets" class="hidden">
+                    <div class="control-group">
+                        <h3 style="font-size: 0.75rem;">Fast Presets</h3>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <button class="secondary-btn wt-preset" data-type="sine" style="font-size:0.6rem;">SINE</button>
+                            <button class="secondary-btn wt-preset" data-type="saw" style="font-size:0.6rem;">SAW</button>
+                            <button class="secondary-btn wt-preset" data-type="square" style="font-size:0.6rem;">SQUARE</button>
+                            <button class="secondary-btn wt-preset" data-type="noise" style="font-size:0.6rem;">NOISE</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Disambiguation Modal (Phase 62) -->
+    <!-- Sample Bank Creator Modal (Task 374) -->
+    <div id="sample-bank-modal" class="hidden" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 450px; background: var(--bg-panel); z-index: 10000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.9); padding: 20px; display: flex; flex-direction: column; gap: 15px;">
+        <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel; font-size: 1rem; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 8px;">Create Multi-Sample Bank</h3>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+            <label style="font-size: 0.75rem; color: var(--text-muted);">Bank Name:</label>
+            <input type="text" id="bank-name-input" placeholder="Violin Section" style="background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 8px;">
+            
+            <div style="font-size: 0.7rem; color: var(--accent-gold); margin-top: 5px;">Velocity & Pitch Mapping:</div>
+            <div id="bank-layers-list" style="max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; background: rgba(0,0,0,0.2); padding: 5px; border-radius: 4px;">
+                <!-- Layers added here -->
+            </div>
+            
+            <button id="btn-bank-add-layer" class="secondary-btn" style="font-size: 0.65rem;">+ ADD SAMPLE LAYER (ZONE)</button>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 10px;">
+            <button id="btn-bank-modal-cancel" class="secondary-btn" style="flex: 1;">Cancel</button>
+            <button id="btn-bank-modal-save" class="secondary-btn" style="flex: 1; border-color: var(--accent-gold); color: var(--accent-gold);">Create Bank</button>
+        </div>
+    </div>
+
+    <div id="disambiguation-modal" class="hidden" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 280px; background: var(--bg-panel); z-index: 15000; border: 2px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 15px 50px rgba(0,0,0,0.9); padding: 15px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 8px;">
+            <h4 style="margin: 0; color: var(--accent-gold); font-family: Cinzel; font-size: 0.8rem;">Select Collection</h4>
+            <button id="btn-close-disambiguation" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div id="disambiguation-list" style="max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;">
+            <!-- Options added by JS -->
+        </div>
+        <div style="font-size: 0.55rem; color: var(--text-muted); text-align: center; font-style: italic;">Multiple overlapping items detected.</div>
+    </div>
+
+    <div id="annotation-input-modal" class="hidden" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 320px; background: var(--bg-panel); z-index: 10000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.9); padding: 20px;">
+        <h3 id="anno-modal-title" style="margin: 0 0 15px 0; color: var(--accent-gold); font-family: Cinzel; font-size: 1rem; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 8px;">Edit Annotation</h3>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <label style="font-size: 0.75rem; color: var(--text-muted);">Text Label:</label>
+                <input type="text" id="anno-input-text" style="background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 8px; font-size: 0.85rem;">
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <label style="font-size: 0.75rem; color: var(--text-muted);">Highlight Color:</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="color" id="anno-input-color" style="width: 44px; height: 36px; border: none; background: none; cursor: pointer;">
+                    <input type="text" id="anno-input-color-hex" style="flex: 1; background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 6px; font-size: 0.8rem;" placeholder="#RRGGBB">
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 10px;">
+                <button id="btn-anno-modal-cancel" class="secondary-btn" style="flex: 1;">Cancel</button>
+                <button id="btn-anno-modal-save" class="secondary-btn" style="flex: 1; border-color: var(--accent-gold); color: var(--accent-gold);">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="plugin-registry-modal" class="hidden" style="position: fixed; top: 10%; left: 20%; width: 60%; background: var(--bg-panel); z-index: 2000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.9); padding: 20px; display: flex; flex-direction: column; max-height: 80%;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--accent-gold-dim); padding-bottom: 10px;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel;">WAM Plugin Registry</h3>
+            <button id="btn-close-plugins" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div id="plugin-list" style="flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px;">
+            <!-- Plugins populated by JS -->
+        </div>
+        <div style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed #444; display: flex; gap: 10px;">
+            <input type="text" id="custom-wam-url" placeholder="Paste custom WAM JS URL..." style="flex: 1; background: #111; color: #fff; border: 1px solid #444; padding: 8px; font-size: 0.8rem;">
+            <button id="btn-load-custom-wam" class="secondary-btn" style="font-size: 0.7rem;">Load Custom</button>
+        </div>
+    </div>
+
+    <!-- Task 388: Sample Editor Modal -->
+    <div id="sample-editor-modal" class="hidden" style="position: fixed; top: 10%; left: 10%; width: 80%; height: 80%; background: var(--bg-panel); z-index: 3500; border: 2px solid var(--accent-gold); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.9); display: flex; flex-direction: column; overflow: hidden;">
+        <div id="sample-editor-title-strip" style="padding: 5px 20px; background: rgba(0,0,0,0.4); border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.65rem; color: var(--accent-gold); text-transform: uppercase; letter-spacing: 1px; cursor: pointer; display: flex; align-items: center; gap: 8px;" title="Click to browse other samples">
+            <div class="nav-icon icon-folder-waveform" style="width: 0.8rem; height: 0.8rem;"></div>
+            Edit Sample: <span id="editing-sample-name-label">...</span>
+        </div>
+        <div style="padding: 10px 20px; background: var(--bg-panel-header); border-bottom: 1px solid var(--accent-gold-dim); display: flex; justify-content: flex-end; align-items: center;">
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <button id="btn-sample-undo" class="secondary-btn" style="padding: 4px 8px;" title="Undo last DSP operation"><div class="nav-icon icon-undo"></div></button>
+                <button id="btn-sample-redo" class="secondary-btn" style="padding: 4px 8px;" title="Redo last DSP operation"><div class="nav-icon icon-redo"></div></button>
+                <button id="btn-sample-audit" class="secondary-btn" style="padding: 4px 8px; border-color: #4ade80; color: #4ade80;" title="Audit Sample"><div class="nav-icon icon-play-circle"></div></button>
+                <button id="btn-sample-trim-crop" class="secondary-btn" style="padding: 4px 8px;" title="Crop to Trim"><div class="nav-icon icon-edit-audio" style="margin-right:4px;"></div> CROP TO TRIM</button>
+                <button id="btn-sample-save-new" class="secondary-btn" style="padding: 4px 8px; border-color: var(--accent-gold); color: var(--accent-gold);" title="Save As New"><div class="nav-icon icon-save-as-new"></div></button>
+                <button id="btn-close-sample-editor" class="secondary-btn" style="font-size: 1.2rem; line-height: 1; padding: 2px 8px; color: #f55;" title="Close Editor">&times;</button>
+            </div>
+        </div>
+        
+        <div id="sample-editor-content" style="flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 20px;">
+            <div id="waveform-outer-container" style="width: 100%; padding: 0 10px; flex-shrink: 0;">
+                <div id="waveform-viewport" style="width: 100%; height: 180px; background: #000; position: relative; border-radius: 8px; cursor: crosshair;">
+                    <canvas id="waveform-canvas" style="width: 100%; height: 100%;"></canvas>
+                    <div id="sample-playback-cursor"></div>
+                    <div id="trim-start-handle"></div>
+                    <div id="trim-end-handle"></div>
+                    <div id="trim-overlay-left" style="position: absolute; top: 0; left: 0; height: 100%; background: rgba(0,0,0,0.7); pointer-events: none; border-right: 1px solid var(--accent-gold);"></div>
+                    <div id="trim-overlay-right" style="position: absolute; top: 0; right: 0; height: 100%; background: rgba(0,0,0,0.7); pointer-events: none; border-left: 1px solid var(--accent-gold);"></div>
+                    <div id="trim-selection-overlay"></div>
+                </div>
+                <canvas id="waveform-overview-canvas" aria-label="Waveform overview"></canvas>
+            </div>
+
+            <div class="sample-editor-grid">
+                <div class="control-group props-col">
+                    <h3>Basic Properties</h3>
+                    <div class="mixer-control">
+                        <label style="font-size: 0.65rem;">Root Pitch</label>
+                        <div style="display: flex; gap: 5px; min-width: 0; margin-bottom: 10px;">
+                            <input type="text" id="edit-sample-root" placeholder="C4" style="flex: 1; min-width: 0; background: var(--bg-dark); color: #fff; border: 1px solid #444; padding: 8px; font-size: 0.8rem; border-radius: 4px;">
+                            <button id="btn-sample-detect-pitch" class="secondary-btn" style="font-size: 0.55rem; padding: 4px; flex-shrink: 0;" title="Analyze buffer to find fundamental pitch">DETECT</button>
+                        </div>
+                        
+                        <label style="font-size: 0.65rem; display: flex; justify-content: space-between;">
+                            <span>Manual Gain</span>
+                            <span id="val-sample-gain">0 dB</span>
+                        </label>
+                        <div class="slider-val-row">
+                            <input type="range" id="sample-gain-slider" min="-24" max="24" step="0.1" value="0" style="flex: 1;">
+                            <button id="btn-sample-apply-gain" class="secondary-btn" style="font-size: 0.55rem; padding: 2px 6px;">APPLY</button>
+                        </div>
+                        
+                        <div style="margin-top: 15px; display: flex; align-items: center; gap: 10px;">
+                            <input type="checkbox" id="sample-editor-loop" style="width: 14px; height: 14px; cursor: pointer;">
+                            <label for="sample-editor-loop" style="font-size: 0.65rem; color: var(--text-main); cursor: pointer;">Loop Audit</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="control-group dsp-col">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
+                        <h3 id="head-dsp-tools" class="collapsible-header expanded" style="margin: 0; cursor: pointer; flex: 1;">DSP Processing Tools <span class="toggle-icon">▼</span></h3>
+                        <div id="dsp-progress-container" class="hidden" style="flex: 1; min-width: 150px; background: rgba(0,0,0,0.4); padding: 5px; border-radius: 4px;">
+                            <div style="display: flex; justify-content: space-between; font-size: 0.55rem; color: var(--accent-gold); margin-bottom: 3px;">
+                                <span>Processing...</span>
+                                <span id="dsp-progress-text">0%</span>
+                            </div>
+                            <div style="width: 100%; height: 4px; background: #111; border-radius: 2px; overflow: hidden;">
+                                <div id="dsp-progress-bar" style="width: 0%; height: 100%; background: var(--accent-gold); transition: width 0.1s;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="dsp-tools-content" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px;">
+                        <button data-action="dsp-op" data-dsp="normalize" data-val="-12" class="secondary-btn dsp-btn">NORM -12dB</button>
+                        <button data-action="dsp-op" data-dsp="normalize" data-val="-15" class="secondary-btn dsp-btn">NORM -15dB</button>
+                        <button data-action="dsp-op" data-dsp="rmsNormalize" class="secondary-btn dsp-btn">RMS NORM (-18dB)</button>
+                        <button data-action="dsp-op" data-dsp="filter" data-val="lowpass" class="secondary-btn dsp-btn">LOWPASS (1k)</button>
+                        <button data-action="dsp-op" data-dsp="filter" data-val="highpass" class="secondary-btn dsp-btn">HIGHPASS (1k)</button>
+                        <button data-action="dsp-op" data-dsp="filter" data-val="bandpass" class="secondary-btn dsp-btn">BANDPASS</button>
+                        <button data-action="dsp-op" data-dsp="reverse" class="secondary-btn dsp-btn">REVERSE</button>
+                        <button data-action="dsp-op" data-dsp="dcOffset" class="secondary-btn dsp-btn">REMOVE DC</button>
+                        <button data-action="dsp-op" data-dsp="declick" class="secondary-btn dsp-btn">DE-CLICK</button>
+                        <button data-action="dsp-op" data-dsp="fade" data-val="in" class="secondary-btn dsp-btn" title="Fade In"><div class="nav-icon icon-fade-in" style="margin-right:4px;"></div> FADE IN</button>
+                        <button data-action="dsp-op" data-dsp="fade" data-val="out" class="secondary-btn dsp-btn" title="Fade Out"><div class="nav-icon icon-fade-out" style="margin-right:4px;"></div> FADE OUT</button>
+                        <button data-action="dsp-op" data-dsp="silence" class="secondary-btn dsp-btn" title="Silence (Trim)"><div class="nav-icon icon-dissolve" style="margin-right:4px;"></div> SILENCE (TRIM)</button>
+                        <button data-action="dsp-op" data-dsp="noiseReduction" class="secondary-btn dsp-btn" style="color: #4ade80; border-color: #4ade80;">DENOISE</button>
+                        <button data-action="dsp-op" data-dsp="gate" class="secondary-btn dsp-btn">NOISE GATE</button>
+                    </div>
+
+                    <div style="margin-top: 20px; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 15px;">
+                        <h4 id="head-eq-tools" class="collapsible-header expanded" style="font-family: Cinzel; font-size: 0.75rem; color: var(--accent-gold); margin-bottom: 10px; cursor: pointer;">12-BAND GRAPHIC EQ <span class="toggle-icon">▼</span></h4>
+                        <div id="eq-tools-content">
+                            <div id="dsp-eq-viz-container" style="height: 60px; background: #000; border-radius: 4px; margin-bottom: 10px; overflow: hidden; border: 1px solid #222;">
+                                <svg id="dsp-eq-curve" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 40">
+                                    <path id="dsp-eq-curve-path" d="M 0 20 Q 50 20 100 20" fill="none" stroke="var(--accent-gold)" stroke-width="1.5" />
+                                    <line x1="0" y1="20" x2="100" y2="20" stroke="rgba(255,255,255,0.1)" stroke-width="0.5" />
+                                </svg>
+                            </div>
+                            <div id="dsp-eq-container" style="display: flex; gap: 6px; height: 100px; align-items: flex-end; background: rgba(0,0,0,0.3); border-radius: 6px; padding: 5px 10px;">
+                                <!-- Populated by JS -->
+                            </div>
+                            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                                <button id="dsp-apply-eq" class="secondary-btn" style="flex: 2; border-color: var(--accent-gold);">APPLY EQ PRESET</button>
+                                <button id="dsp-reset-eq" class="secondary-btn" style="flex: 1;">RESET EQ</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tuning-modal" class="hidden" style="position: fixed; top: 10%; left: 25%; width: 50%; background: var(--bg-panel); z-index: 1000; border: 1px solid var(--accent-gold); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); padding: 20px; overflow-y: auto; max-height: 80%;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="margin: 0; color: var(--accent-gold); font-family: Cinzel;">Microtonal Tuning Editor</h3>
+            <button id="btn-close-tuning" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        </div>
+        <div>
+            <label>Tuning Preset:</label>
+            <select id="tuning-preset" style="width: 100%; margin-top: 5px; margin-bottom: 10px;">
+                <option value="12tet">12-TET (Standard)</option>
+                <option value="just">Just Intonation (C)</option>
+                <option value="pythagorean">Pythagorean (C)</option>
+                <option value="pelog">Pelog (Approximation)</option>
+                <option value="javanese">Javanese Slendro</option>
+                <option value="peruvian">Peruvian Pentatonic</option>
+                <option value="mothra">Mothra</option>
+                <option value="dorias">Dorias</option>
+                <option value="rast">Maqam Rast</option>
+                <option value="mohajira">Mohajira</option>
+                <option value="otonal">Otonal</option>
+                <option value="31tet">31-TET (Diatonic Subset)</option>
+                <option value="53tet">53-TET (Pythagorean Subset)</option>
+                <option value="scala">Custom Scala (.scl)</option>
+                <option value="custom">Custom 12-Tone Set</option>
+            </select>
+            
+            <div id="custom-tuning-editor" class="hidden" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 15px;">
+                <!-- Generated by JS -->
+            </div>
+
+            <div id="scala-container" class="hidden" style="margin-bottom: 15px;">
+                <textarea id="scala-input" rows="4" style="width: 100%; background: #111; color: #fff; border: 1px solid #444; font-family: monospace; font-size: 0.7rem;" placeholder="Paste .scl content here..."></textarea>
+            </div>
+
+            <div id="tuning-io" style="display: flex; gap: 5px; margin-top: 10px;">
+                <button id="btn-export-tuning" class="secondary-btn" style="font-size: 0.6rem; flex: 1;">Export Tuning</button>
+                <button id="btn-import-tuning" class="secondary-btn" style="font-size: 0.6rem; flex: 1;">Import Tuning</button>
+                <input type="file" id="file-import-tuning" accept=".json" class="hidden">
+            </div>
+            
+            <p style="font-size: 0.8rem; color: var(--text-muted); border-top: 1px solid #444; padding-top: 10px; margin-top: 10px;">
+                Note: Applications of subsets of higher ETs (31/53-TET) can be achieved by loading specialized Scala files or manual editing above.
+            </p>
+        </div>
+    </div>
+
+    <script type="module" src="main.js"></script>
+</body>
+</html>
