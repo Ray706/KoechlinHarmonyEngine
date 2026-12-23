@@ -1,6 +1,6 @@
 # KOECHLIN: Harmonie and Contrepoint Engine
 
-![Editor screenshot](docs/screenshots/IMG_0935.jpeg)
+![Editor screenshot](uploads/IMG_0935.jpeg)
 
 Koechlin Harmony Engine is a browser-based digital audio workstation for composing, arranging, and exploring music through harmony, counterpoint, and sound design. Inspired by composer and teacher Charles Koechlin, it supports traditional voice-leading as well as impressionist, Russian romantic, planing, polytonal, and other harmonic approaches.
 
